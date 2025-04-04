@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=42", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "simpleesi"
+version = "0.0.1"
+authors = [
+    {name = "Orthel Toralen", email = "maintainer@example.com"},
+]
+description = "A simple EVE Online ESI OAuth2 client"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+    "requests-oauthlib",
+    "python-dotenv",
+]
+
+[project.urls]
+Homepage = "https://github.com/simpleesi"
+Issues = "https://github.com/simpleesi/issues"

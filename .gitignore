@@ -1,0 +1,31 @@
+# Byte-compiled files
+__pycache__/
+*.py[cod]
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+*.egg
+*.whl
+
+# Virtual environments
+.venv/
+env/
+venv/
+
+# PyCharm project files
+.idea/
+
+# OS crap
+.DS_Store
+Thumbs.db
+
+# Test coverage
+htmlcov/
+.tox/
+coverage.xml
+*.cover
+
+#secrets
+.env
