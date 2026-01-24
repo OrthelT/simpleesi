@@ -27,5 +27,14 @@ htmlcov/
 coverage.xml
 *.cover
 
-#secrets
+# Secrets and tokens
 .env
+token.json
+
+# UV
+.python-version
+uv.lock
+
+# pytest
+.pytest_cache/
+.coverage

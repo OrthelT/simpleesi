@@ -1,51 +1,83 @@
-#!/usr/bin/env python3
-
 """
-Configuration for pytest.
+Pytest configuration and fixtures for SimpleESI tests.
 """
 
+import json
 import os
 import sys
-from unittest.mock import patch
+import time
+from pathlib import Path
+from typing import Any
+from unittest.mock import MagicMock, patch
 
 import pytest
 
-# Add the parent directory to sys.path
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+
+@pytest.fixture
+def valid_token() -> dict[str, Any]:
+    """Return a valid OAuth token dictionary."""
+    return {
+        "access_token": "test_access_token",
+        "refresh_token": "test_refresh_token",
+        "expires_at": time.time() + 3600,  # Valid for 1 hour
+        "token_type": "Bearer",
+    }
+
+
+@pytest.fixture
+def expired_token() -> dict[str, Any]:
+    """Return an expired OAuth token dictionary."""
+    return {
+        "access_token": "expired_access_token",
+        "refresh_token": "test_refresh_token",
+        "expires_at": time.time() - 3600,  # Expired 1 hour ago
+        "token_type": "Bearer",
+    }
+
+
+@pytest.fixture
+def esi_config() -> dict[str, Any]:
+    """Return valid SimpleESI configuration."""
+    return {
+        "client_id": "test_client_id",
+        "secret_key": "test_secret_key",
+        "callback": "http://localhost:8000/callback",
+        "scopes": ["esi-wallet.read_character_wallet.v1"],
+    }
+
+
+@pytest.fixture
+def temp_token_file(tmp_path: Path) -> Path:
+    """Create a temporary token file path."""
+    return tmp_path / "token.json"
+
+
+@pytest.fixture
+def mock_oauth_session():
+    """Create a mock OAuth2Session."""
+    with patch("simpleesi.client.OAuth2Session") as mock:
+        session = MagicMock()
+        mock.return_value = session
+        yield session
+
+
+@pytest.fixture
+def mock_webbrowser():
+    """Mock webbrowser.open to prevent browser opening during tests."""
+    with patch("simpleesi.client.webbrowser.open") as mock:
+        yield mock
+
+
+@pytest.fixture
+def mock_input():
+    """Mock input() for authorization flow."""
+    with patch("builtins.input") as mock:
+        yield mock
+
 
 @pytest.fixture(autouse=True)
-def mock_env_vars():
-    """Mock environment variables for all tests."""
-    with patch.dict('os.environ', {
-        'CLIENT_ID': 'test_client_id',
-        'SECRET_KEY': 'test_secret_key',
-        'OAUTHLIB_INSECURE_TRANSPORT': '1'
-    }):
-        yield
-
-@pytest.fixture(autouse=True)
-def mock_token_file(monkeypatch):
-    """Mock token file operations to avoid writing to disk during tests."""
-    # Use an in-memory token file
-    token_data = {}
-    
-    def mock_open(*args, **kwargs):
-        import io
-        return io.StringIO(str(token_data))
-    
-    def mock_exists(*args, **kwargs):
-        return False
-    
-    def mock_json_dump(data, fp):
-        nonlocal token_data
-        token_data = data
-    
-    def mock_json_load(fp):
-        return token_data
-    
-    monkeypatch.setattr('builtins.open', mock_open)
-    monkeypatch.setattr('os.path.exists', mock_exists)
-    monkeypatch.setattr('json.dump', mock_json_dump)
-    monkeypatch.setattr('json.load', mock_json_load)
-    
-    yield token_data
+def allow_insecure_transport():
+    """Allow insecure transport for all tests."""
+    os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "1"
+    yield
+    os.environ.pop("OAUTHLIB_INSECURE_TRANSPORT", None)
