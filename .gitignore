@@ -1,6 +1,7 @@
 # Byte-compiled files
 __pycache__/
 *.py[cod]
+*$py.class
 
 # Distribution / packaging
 build/
@@ -8,33 +9,44 @@ dist/
 *.egg-info/
 *.egg
 *.whl
+.eggs/
 
 # Virtual environments
 .venv/
 env/
 venv/
+ENV/
+
+# uv
+.python-version
 
 # PyCharm project files
 .idea/
 
-# OS crap
+# VS Code
+.vscode/
+
+# OS files
 .DS_Store
 Thumbs.db
 
 # Test coverage
 htmlcov/
 .tox/
+.nox/
 coverage.xml
 *.cover
+.coverage
+.coverage.*
+.pytest_cache/
+.hypothesis/
 
 # Secrets and tokens
 .env
 token.json
 
-# UV
-.python-version
-uv.lock
+# mypy
+.mypy_cache/
 
-# pytest
-.pytest_cache/
-.coverage
+# ruff
+.ruff_cache/
