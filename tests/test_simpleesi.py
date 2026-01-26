@@ -1,195 +1,457 @@
-#!/usr/bin/env python3
 """
-Tests for the simpleesi package.
+Tests for the SimpleESI class.
 """
 
 import json
-import os
 import time
-import unittest
-from unittest.mock import patch, MagicMock, mock_open
+from pathlib import Path
+from typing import Any
+from unittest.mock import MagicMock, patch
 
-from simpleesi.main import get_token, load_token, save_token, get_authorization_code, get_oauth_session
+import pytest
 
-class TestSimpleESI(unittest.TestCase):
-    """Test cases for simpleesi package."""
+from simpleesi import (
+    SimpleESI,
+    SimpleESIError,
+    ConfigurationError,
+    AuthenticationError,
+    NetworkError,
+    TokenStorageError,
+    UserCancelledError,
+)
 
-    def setUp(self):
-        """Set up test environment."""
-        # Mock environment variables
-        self.env_patcher = patch.dict('os.environ', {
-            'CLIENT_ID': 'test_client_id',
-            'SECRET_KEY': 'test_secret_key',
-            'OAUTHLIB_INSECURE_TRANSPORT': '1'
-        })
-        self.env_patcher.start()
-        
-        # Mock file operations
-        self.token_data = {
-            'access_token': 'test_access_token',
-            'refresh_token': 'test_refresh_token',
-            'expires_at': time.time() + 3600,  # Valid for 1 hour
-            'token_type': 'Bearer'
-        }
-        
-    def tearDown(self):
-        """Clean up test environment."""
-        self.env_patcher.stop()
 
-    @patch('os.path.exists')
-    @patch('builtins.open', new_callable=mock_open)
-    @patch('json.load')
-    def test_load_token_exists(self, mock_json_load, mock_file_open, mock_path_exists):
-        """Test loading an existing token."""
-        mock_path_exists.return_value = True
-        mock_json_load.return_value = self.token_data
-        
-        token = load_token()
-        
-        mock_path_exists.assert_called_once_with('token.json')
-        mock_file_open.assert_called_once_with('token.json', 'r')
-        mock_json_load.assert_called_once()
-        self.assertEqual(token, self.token_data)
+class TestSimpleESIInit:
+    """Tests for SimpleESI initialization and configuration validation."""
 
-    @patch('os.path.exists')
-    def test_load_token_not_exists(self, mock_path_exists):
-        """Test loading a token when file doesn't exist."""
-        mock_path_exists.return_value = False
-        
-        token = load_token()
-        
-        mock_path_exists.assert_called_once_with('token.json')
-        self.assertIsNone(token)
+    def test_init_with_valid_config(self, esi_config: dict[str, Any]) -> None:
+        """Test successful initialization with valid configuration."""
+        esi = SimpleESI(**esi_config)
+        assert esi.callback == esi_config["callback"]
+        assert esi.scopes == esi_config["scopes"]
 
-    @patch('builtins.open', new_callable=mock_open)
-    @patch('json.dump')
-    def test_save_token(self, mock_json_dump, mock_file_open):
-        """Test saving a token."""
-        save_token(self.token_data)
-        
-        mock_file_open.assert_called_once_with('token.json', 'w')
-        mock_json_dump.assert_called_once_with(self.token_data, mock_file_open())
+    def test_init_missing_client_id(self, esi_config: dict[str, Any]) -> None:
+        """Test that missing client_id raises ConfigurationError."""
+        esi_config["client_id"] = ""
+        with pytest.raises(ConfigurationError) as exc_info:
+            SimpleESI(**esi_config)
+        assert "client_id" in str(exc_info.value).lower()
 
-    @patch('simpleesi.main.get_oauth_session')
-    def test_get_oauth_session_with_token(self, mock_get_oauth):
-        """Test creating an OAuth session with an existing token."""
-        oauth_session = get_oauth_session(token=self.token_data, requested_scope='test_scope')
-        
-        self.assertIsNotNone(oauth_session)
+    def test_init_missing_secret_key(self, esi_config: dict[str, Any]) -> None:
+        """Test that missing secret_key raises ConfigurationError."""
+        esi_config["secret_key"] = ""
+        with pytest.raises(ConfigurationError) as exc_info:
+            SimpleESI(**esi_config)
+        assert "secret_key" in str(exc_info.value).lower()
 
-    @patch('simpleesi.main.get_oauth_session')
-    def test_get_oauth_session_without_token(self, mock_get_oauth):
-        """Test creating an OAuth session without a token."""
-        oauth_session = get_oauth_session(token=None, requested_scope='test_scope')
-        
-        self.assertIsNotNone(oauth_session)
+    def test_init_missing_callback(self, esi_config: dict[str, Any]) -> None:
+        """Test that missing callback raises ConfigurationError."""
+        esi_config["callback"] = ""
+        with pytest.raises(ConfigurationError) as exc_info:
+            SimpleESI(**esi_config)
+        assert "callback" in str(exc_info.value).lower()
 
-    @patch('simpleesi.main.get_oauth_session')
-    @patch('simpleesi.main.load_token')
-    @patch('simpleesi.main.save_token')
-    def test_get_token_valid(self, mock_save_token, mock_load_token, mock_get_oauth_session):
-        """Test getting a valid token."""
-        # Mock loading a valid token
-        mock_load_token.return_value = self.token_data
-        
-        # Mock OAuth session
-        mock_oauth = MagicMock()
-        mock_oauth.token = self.token_data
-        mock_get_oauth_session.return_value = mock_oauth
-        
-        token = get_token('test_scope')
-        
-        mock_load_token.assert_called_once()
-        mock_get_oauth_session.assert_called_once_with(self.token_data, 'test_scope')
-        mock_save_token.assert_not_called()  # Token is valid, no need to save
-        self.assertEqual(token, self.token_data)
+    def test_init_invalid_callback_scheme(self, esi_config: dict[str, Any]) -> None:
+        """Test that invalid callback URL scheme raises ConfigurationError."""
+        esi_config["callback"] = "ftp://localhost:8000/callback"
+        with pytest.raises(ConfigurationError) as exc_info:
+            SimpleESI(**esi_config)
+        assert "http" in str(exc_info.value).lower()
 
-    @patch('simpleesi.main.get_oauth_session')
-    @patch('simpleesi.main.load_token')
-    @patch('simpleesi.main.save_token')
-    def test_get_token_expired(self, mock_save_token, mock_load_token, mock_get_oauth_session):
-        """Test getting an expired token that needs refresh."""
-        # Mock loading an expired token
-        expired_token = self.token_data.copy()
-        expired_token['expires_at'] = time.time() - 3600  # Expired 1 hour ago
-        
-        mock_load_token.return_value = expired_token
-        
-        # Mock OAuth session
-        mock_oauth = MagicMock()
-        mock_oauth.token = expired_token
-        mock_oauth.refresh_token.return_value = self.token_data  # Refreshed token
-        mock_get_oauth_session.return_value = mock_oauth
-        
-        token = get_token('test_scope')
-        
-        mock_load_token.assert_called_once()
-        mock_get_oauth_session.assert_called_once_with(expired_token, 'test_scope')
-        mock_oauth.refresh_token.assert_called_once()
-        mock_save_token.assert_called_once_with(self.token_data)
-        self.assertEqual(token, self.token_data)
+    def test_init_callback_missing_scheme(self, esi_config: dict[str, Any]) -> None:
+        """Test that callback without scheme raises ConfigurationError."""
+        esi_config["callback"] = "localhost:8000/callback"
+        with pytest.raises(ConfigurationError) as exc_info:
+            SimpleESI(**esi_config)
+        assert "scheme" in str(exc_info.value).lower()
 
-    @patch('simpleesi.main.get_oauth_session')
-    @patch('simpleesi.main.load_token')
-    @patch('simpleesi.main.get_authorization_code')
-    def test_get_token_no_token(self, mock_get_auth_code, mock_load_token, mock_get_oauth_session):
-        """Test getting a token when none exists."""
-        # Mock no existing token
-        mock_load_token.return_value = None
-        
-        # Mock authorization code flow
-        mock_get_auth_code.return_value = self.token_data
-        
-        token = get_token('test_scope')
-        
-        mock_load_token.assert_called_once()
-        mock_get_oauth_session.assert_not_called()
-        mock_get_auth_code.assert_called_once_with(token=None, requested_scope='test_scope')
-        self.assertEqual(token, self.token_data)
+    def test_init_scopes_as_string(self, esi_config: dict[str, Any]) -> None:
+        """Test that scopes can be provided as a single string."""
+        esi_config["scopes"] = "esi-wallet.read_character_wallet.v1"
+        esi = SimpleESI(**esi_config)
+        assert esi.scopes == ["esi-wallet.read_character_wallet.v1"]
 
-    @patch('simpleesi.main.get_oauth_session')
-    @patch('webbrowser.open')
-    @patch('builtins.input')
-    @patch('simpleesi.main.save_token')
-    def test_get_authorization_code(self, mock_save_token, mock_input, mock_webbrowser, mock_get_oauth_session):
-        """Test the authorization code flow."""
-        # Mock OAuth session
-        mock_oauth = MagicMock()
-        mock_oauth.authorization_url.return_value = ('https://test.url', 'test_state')
-        mock_oauth.fetch_token.return_value = self.token_data
-        mock_get_oauth_session.return_value = mock_oauth
-        
-        # Mock user input for redirect URL
-        mock_input.return_value = 'http://localhost:8000/callback?code=test_code&state=test_state'
-        
-        token = get_authorization_code(token=None, requested_scope='test_scope')
-        
-        mock_get_oauth_session.assert_called_once_with(token=None, requested_scope='test_scope')
-        mock_oauth.authorization_url.assert_called_once()
-        mock_webbrowser.assert_called_once()
-        mock_input.assert_called_once()
-        mock_oauth.fetch_token.assert_called_once()
-        mock_save_token.assert_called_once_with(self.token_data)
-        self.assertEqual(token, self.token_data)
+    def test_init_scopes_as_list(self, esi_config: dict[str, Any]) -> None:
+        """Test that scopes can be provided as a list."""
+        scopes = ["scope1", "scope2", "scope3"]
+        esi_config["scopes"] = scopes
+        esi = SimpleESI(**esi_config)
+        assert esi.scopes == scopes
 
-    def test_multiple_scopes(self):
-        """Test handling multiple scopes."""
-        with patch('simpleesi.main.load_token') as mock_load_token, \
-             patch('simpleesi.main.get_authorization_code') as mock_get_auth_code:
-            
-            # Mock no existing token
-            mock_load_token.return_value = None
-            
-            # Mock authorization code flow
-            mock_get_auth_code.return_value = self.token_data
-            
-            # Test list of scopes
-            scopes = ['scope1', 'scope2']
-            token = get_token(scopes)
-            
-            mock_load_token.assert_called_once()
-            mock_get_auth_code.assert_called_once_with(token=None, requested_scope=scopes)
-            self.assertEqual(token, self.token_data)
+    def test_init_invalid_scopes_type(self, esi_config: dict[str, Any]) -> None:
+        """Test that invalid scopes type raises ConfigurationError."""
+        esi_config["scopes"] = 12345  # type: ignore
+        with pytest.raises(ConfigurationError) as exc_info:
+            SimpleESI(**esi_config)
+        assert "scopes" in str(exc_info.value).lower()
 
-if __name__ == '__main__':
-    unittest.main()
+    def test_init_empty_scopes(self, esi_config: dict[str, Any]) -> None:
+        """Test that empty scopes raises ConfigurationError."""
+        esi_config["scopes"] = []
+        with pytest.raises(ConfigurationError) as exc_info:
+            SimpleESI(**esi_config)
+        assert "scopes" in str(exc_info.value).lower()
+
+    def test_init_custom_token_file(
+        self, esi_config: dict[str, Any], temp_token_file: Path
+    ) -> None:
+        """Test that custom token file path is accepted."""
+        esi_config["token_file"] = temp_token_file
+        esi = SimpleESI(**esi_config)
+        assert esi.token_file == temp_token_file
+
+    def test_init_non_localhost_http_rejected(self, esi_config: dict[str, Any]) -> None:
+        """Test that non-localhost HTTP callbacks are rejected."""
+        esi_config["callback"] = "http://example.com/callback"
+        with pytest.raises(ConfigurationError) as exc_info:
+            SimpleESI(**esi_config)
+        assert "https" in str(exc_info.value).lower()
+
+    def test_init_non_localhost_https_accepted(self, esi_config: dict[str, Any]) -> None:
+        """Test that non-localhost HTTPS callbacks are accepted."""
+        esi_config["callback"] = "https://example.com/callback"
+        esi = SimpleESI(**esi_config)
+        assert esi.callback == "https://example.com/callback"
+
+
+class TestTokenStorage:
+    """Tests for token loading and saving."""
+
+    def test_load_token_from_file(
+        self,
+        esi_config: dict[str, Any],
+        temp_token_file: Path,
+        valid_token: dict[str, Any],
+    ) -> None:
+        """Test loading token from file."""
+        # Write token to file
+        temp_token_file.write_text(json.dumps(valid_token))
+
+        esi_config["token_file"] = temp_token_file
+        esi = SimpleESI(**esi_config)
+
+        loaded = esi._load_token()
+        assert loaded is not None
+        assert loaded["access_token"] == valid_token["access_token"]
+
+    def test_load_token_file_not_exists(
+        self, esi_config: dict[str, Any], temp_token_file: Path
+    ) -> None:
+        """Test loading token when file doesn't exist returns None."""
+        esi_config["token_file"] = temp_token_file
+        esi = SimpleESI(**esi_config)
+
+        assert esi._load_token() is None
+
+    def test_load_token_invalid_json(
+        self, esi_config: dict[str, Any], temp_token_file: Path
+    ) -> None:
+        """Test loading token with invalid JSON raises TokenStorageError."""
+        temp_token_file.write_text("not valid json {")
+
+        esi_config["token_file"] = temp_token_file
+        esi = SimpleESI(**esi_config)
+
+        with pytest.raises(TokenStorageError):
+            esi._load_token()
+
+    def test_save_token(
+        self,
+        esi_config: dict[str, Any],
+        temp_token_file: Path,
+        valid_token: dict[str, Any],
+    ) -> None:
+        """Test saving token to file."""
+        esi_config["token_file"] = temp_token_file
+        esi = SimpleESI(**esi_config)
+
+        esi._save_token(valid_token)
+
+        assert temp_token_file.exists()
+        saved_data = json.loads(temp_token_file.read_text())
+        assert saved_data["access_token"] == valid_token["access_token"]
+
+
+class TestGetToken:
+    """Tests for the get_token method."""
+
+    def test_get_token_returns_valid_cached_token(
+        self,
+        esi_config: dict[str, Any],
+        temp_token_file: Path,
+        valid_token: dict[str, Any],
+    ) -> None:
+        """Test that valid cached token is returned without refresh."""
+        temp_token_file.write_text(json.dumps(valid_token))
+        esi_config["token_file"] = temp_token_file
+        esi = SimpleESI(**esi_config)
+
+        token = esi.get_token()
+
+        assert token["access_token"] == valid_token["access_token"]
+
+    def test_get_token_refreshes_expired_token(
+        self,
+        esi_config: dict[str, Any],
+        temp_token_file: Path,
+        expired_token: dict[str, Any],
+        valid_token: dict[str, Any],
+    ) -> None:
+        """Test that expired token is refreshed."""
+        temp_token_file.write_text(json.dumps(expired_token))
+        esi_config["token_file"] = temp_token_file
+        esi = SimpleESI(**esi_config)
+
+        with patch("simpleesi.client.OAuth2Session") as mock_session_class:
+            mock_session = MagicMock()
+            mock_session.refresh_token.return_value = valid_token
+            mock_session_class.return_value = mock_session
+
+            token = esi.get_token()
+
+            mock_session.refresh_token.assert_called_once()
+            assert token["access_token"] == valid_token["access_token"]
+
+    def test_get_token_initiates_auth_flow_when_no_token(
+        self,
+        esi_config: dict[str, Any],
+        temp_token_file: Path,
+        valid_token: dict[str, Any],
+        mock_webbrowser: MagicMock,
+        mock_input: MagicMock,
+    ) -> None:
+        """Test that auth flow is initiated when no token exists."""
+        esi_config["token_file"] = temp_token_file
+        esi = SimpleESI(**esi_config)
+
+        mock_input.return_value = "http://localhost:8000/callback?code=test_code"
+
+        with patch("simpleesi.client.OAuth2Session") as mock_session_class:
+            mock_session = MagicMock()
+            mock_session.authorization_url.return_value = ("https://login.url", "state")
+            mock_session.fetch_token.return_value = valid_token
+            mock_session_class.return_value = mock_session
+
+            token = esi.get_token()
+
+            mock_webbrowser.assert_called_once()
+            mock_session.fetch_token.assert_called_once()
+            assert token["access_token"] == valid_token["access_token"]
+
+
+class TestAuthorizationFlow:
+    """Tests for the authorization flow."""
+
+    def test_authorize_opens_browser(
+        self,
+        esi_config: dict[str, Any],
+        temp_token_file: Path,
+        valid_token: dict[str, Any],
+        mock_webbrowser: MagicMock,
+        mock_input: MagicMock,
+    ) -> None:
+        """Test that authorization opens the browser."""
+        esi_config["token_file"] = temp_token_file
+        esi = SimpleESI(**esi_config)
+
+        mock_input.return_value = "http://localhost:8000/callback?code=test"
+
+        with patch("simpleesi.client.OAuth2Session") as mock_session_class:
+            mock_session = MagicMock()
+            mock_session.authorization_url.return_value = ("https://login.url", "state")
+            mock_session.fetch_token.return_value = valid_token
+            mock_session_class.return_value = mock_session
+
+            esi._authorize()
+
+            mock_webbrowser.assert_called_once()
+
+    def test_authorize_user_cancelled(
+        self,
+        esi_config: dict[str, Any],
+        temp_token_file: Path,
+        mock_webbrowser: MagicMock,
+        mock_input: MagicMock,
+    ) -> None:
+        """Test that empty input raises UserCancelledError."""
+        esi_config["token_file"] = temp_token_file
+        esi = SimpleESI(**esi_config)
+
+        mock_input.return_value = ""
+
+        with patch("simpleesi.client.OAuth2Session") as mock_session_class:
+            mock_session = MagicMock()
+            mock_session.authorization_url.return_value = ("https://login.url", "state")
+            mock_session_class.return_value = mock_session
+
+            with pytest.raises(UserCancelledError):
+                esi._authorize()
+
+    def test_authorize_keyboard_interrupt(
+        self,
+        esi_config: dict[str, Any],
+        temp_token_file: Path,
+        mock_webbrowser: MagicMock,
+        mock_input: MagicMock,
+    ) -> None:
+        """Test that KeyboardInterrupt raises UserCancelledError."""
+        esi_config["token_file"] = temp_token_file
+        esi = SimpleESI(**esi_config)
+
+        mock_input.side_effect = KeyboardInterrupt()
+
+        with patch("simpleesi.client.OAuth2Session") as mock_session_class:
+            mock_session = MagicMock()
+            mock_session.authorization_url.return_value = ("https://login.url", "state")
+            mock_session_class.return_value = mock_session
+
+            with pytest.raises(UserCancelledError):
+                esi._authorize()
+
+    def test_authorize_error_in_redirect_url(
+        self,
+        esi_config: dict[str, Any],
+        temp_token_file: Path,
+        mock_webbrowser: MagicMock,
+        mock_input: MagicMock,
+    ) -> None:
+        """Test that error in redirect URL raises AuthenticationError."""
+        esi_config["token_file"] = temp_token_file
+        esi = SimpleESI(**esi_config)
+
+        mock_input.return_value = (
+            "http://localhost:8000/callback?error=access_denied"
+            "&error_description=User+denied+access"
+        )
+
+        with patch("simpleesi.client.OAuth2Session") as mock_session_class:
+            mock_session = MagicMock()
+            mock_session.authorization_url.return_value = ("https://login.url", "state")
+            mock_session_class.return_value = mock_session
+
+            with pytest.raises(AuthenticationError) as exc_info:
+                esi._authorize()
+
+            assert "access_denied" in str(exc_info.value)
+
+
+class TestIsTokenValid:
+    """Tests for the is_token_valid method."""
+
+    def test_is_token_valid_returns_true_for_valid_token(
+        self,
+        esi_config: dict[str, Any],
+        temp_token_file: Path,
+        valid_token: dict[str, Any],
+    ) -> None:
+        """Test that is_token_valid returns True for valid token."""
+        temp_token_file.write_text(json.dumps(valid_token))
+        esi_config["token_file"] = temp_token_file
+        esi = SimpleESI(**esi_config)
+
+        assert esi.is_token_valid() is True
+
+    def test_is_token_valid_returns_false_for_expired_token(
+        self,
+        esi_config: dict[str, Any],
+        temp_token_file: Path,
+        expired_token: dict[str, Any],
+    ) -> None:
+        """Test that is_token_valid returns False for expired token."""
+        temp_token_file.write_text(json.dumps(expired_token))
+        esi_config["token_file"] = temp_token_file
+        esi = SimpleESI(**esi_config)
+
+        assert esi.is_token_valid() is False
+
+    def test_is_token_valid_returns_false_when_no_token(
+        self, esi_config: dict[str, Any], temp_token_file: Path
+    ) -> None:
+        """Test that is_token_valid returns False when no token exists."""
+        esi_config["token_file"] = temp_token_file
+        esi = SimpleESI(**esi_config)
+
+        assert esi.is_token_valid() is False
+
+
+class TestDeleteToken:
+    """Tests for the delete_token method."""
+
+    def test_delete_token_removes_file(
+        self,
+        esi_config: dict[str, Any],
+        temp_token_file: Path,
+        valid_token: dict[str, Any],
+    ) -> None:
+        """Test that delete_token removes the token file."""
+        temp_token_file.write_text(json.dumps(valid_token))
+        esi_config["token_file"] = temp_token_file
+        esi = SimpleESI(**esi_config)
+
+        result = esi.delete_token()
+
+        assert result is True
+        assert not temp_token_file.exists()
+
+    def test_delete_token_returns_false_when_no_file(
+        self, esi_config: dict[str, Any], temp_token_file: Path
+    ) -> None:
+        """Test that delete_token returns False when no file exists."""
+        esi_config["token_file"] = temp_token_file
+        esi = SimpleESI(**esi_config)
+
+        result = esi.delete_token()
+
+        assert result is False
+
+
+class TestExceptionMessages:
+    """Tests for exception messages and LLM prompts."""
+
+    def test_configuration_error_has_llm_prompt(self) -> None:
+        """Test that ConfigurationError includes an LLM prompt."""
+        error = ConfigurationError.missing_client_id()
+        assert "llm" in str(error).lower() or "prompt" in str(error).lower()
+
+    def test_authentication_error_has_details(self) -> None:
+        """Test that AuthenticationError includes helpful details."""
+        error = AuthenticationError.authorization_failed("access_denied", "User denied")
+        assert "User denied" in str(error)
+
+    def test_network_error_includes_url(self) -> None:
+        """Test that NetworkError includes the URL that failed."""
+        error = NetworkError.connection_failed("https://example.com", "Connection refused")
+        assert "example.com" in str(error)
+
+    def test_all_errors_inherit_from_base(self) -> None:
+        """Test that all custom errors inherit from SimpleESIError."""
+        errors = [
+            ConfigurationError.missing_client_id(),
+            AuthenticationError.invalid_token(),
+            NetworkError.timeout("test"),
+            TokenStorageError.read_failed("/path", "error"),
+            UserCancelledError(),
+        ]
+
+        for error in errors:
+            assert isinstance(error, SimpleESIError)
+
+
+class TestProperties:
+    """Tests for SimpleESI properties."""
+
+    def test_scopes_property_returns_copy(self, esi_config: dict[str, Any]) -> None:
+        """Test that scopes property returns a copy, not the original."""
+        esi = SimpleESI(**esi_config)
+        scopes = esi.scopes
+        scopes.append("new_scope")
+
+        assert "new_scope" not in esi.scopes
+
+    def test_repr(self, esi_config: dict[str, Any]) -> None:
+        """Test the string representation of SimpleESI."""
+        esi = SimpleESI(**esi_config)
+        repr_str = repr(esi)
+
+        assert "SimpleESI" in repr_str
+        assert esi_config["callback"] in repr_str
