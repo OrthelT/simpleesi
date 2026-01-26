@@ -30,7 +30,7 @@ Getting Your Credentials:
     5. Copy the client_id and secret_key
 
 For more information, see:
-    - GitHub: https://github.com/simpleesi/simpleesi
+    - GitHub: https://github.com/OrthelT/simpleesi
     - EVE Developers: https://developers.eveonline.com
 
 For more help:
@@ -116,6 +116,54 @@ def print_example(name: str = "simple_example.py") -> None:
     print(get_example(name))
 
 
+def generate_env_example(path: str = ".env.example") -> str:
+    """
+    Generate a sample .env.example file in your project.
+
+    This creates a template file with the required environment variables
+    for SimpleESI. Copy it to .env and fill in your actual credentials.
+
+    Args:
+        path: Where to create the file. Defaults to ".env.example" in the
+            current directory.
+
+    Returns:
+        The path where the file was created.
+
+    Example:
+        >>> import simpleesi
+        >>> simpleesi.generate_env_example()
+        '.env.example'
+        >>> # Then copy to .env and edit with your credentials:
+        >>> # cp .env.example .env
+
+    Manual alternative:
+        If you prefer, simply create a .env file in your project root with::
+
+            EVE_CLIENT_ID=your_client_id_here
+            EVE_SECRET_KEY=your_secret_key_here
+
+        Get your credentials from https://developers.eveonline.com/applications
+    """
+    content = """\
+# SimpleESI Environment Variables
+# Copy this file to .env and fill in your credentials.
+# Get your credentials from https://developers.eveonline.com/applications
+#
+# SECURITY WARNING: Never commit your .env file to version control!
+# Add .env to your .gitignore file.
+
+EVE_CLIENT_ID=your_client_id_here
+EVE_SECRET_KEY=your_secret_key_here
+"""
+    from pathlib import Path
+
+    Path(path).write_text(content)
+    print(f"Created {path}")
+    print("Copy it to .env and fill in your credentials from developers.eveonline.com")
+    return path
+
+
 __all__ = [
     "SimpleESI",
     "SimpleESIError",
@@ -127,4 +175,5 @@ __all__ = [
     "list_examples",
     "get_example",
     "print_example",
+    "generate_env_example",
 ]

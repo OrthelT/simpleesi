@@ -128,13 +128,18 @@ class ConfigurationError(SimpleESIError):
 
     @classmethod
     def invalid_scopes(cls, scopes: object) -> "ConfigurationError":
+        # Truncate repr if too long
+        scopes_repr = repr(scopes)
+        if len(scopes_repr) > 100:
+            scopes_repr = scopes_repr[:100] + "..."
         return cls(
-            message=f"Invalid scopes format: {type(scopes).__name__}",
+            message=f"Invalid scopes format: {type(scopes).__name__} (value: {scopes_repr})",
             details=(
                 "Scopes must be provided as either:\n"
                 "- A single string: 'esi-wallet.read_character_wallet.v1'\n"
                 "- A list of strings: ['esi-wallet.read_character_wallet.v1', 'esi-location.read_location.v1']\n\n"
-                "Find available scopes at: https://developers.eveonline.com/applications"
+                "Find and edit available scopes for your application at:\n"
+                "https://developers.eveonline.com/applications"
             ),
             llm_prompt=(
                 "I'm using SimpleESI and got 'Invalid scopes format' error. "
@@ -174,7 +179,7 @@ class AuthenticationError(SimpleESIError):
         )
 
     @classmethod
-    def token_refresh_failed(cls, error: str) -> "AuthenticationError":
+    def token_refresh_failed(cls, error: str, token_file: str = "token.json") -> "AuthenticationError":
         return cls(
             message=f"Failed to refresh token: {error}",
             details=(
@@ -182,7 +187,8 @@ class AuthenticationError(SimpleESIError):
                 "- The refresh token has expired (they last ~30 days)\n"
                 "- The user revoked your application's access\n"
                 "- Your client_id or secret_key changed\n\n"
-                "Solution: Delete your token.json file and re-authorize."
+                f"Solution: Delete your token file at '{token_file}' (or in the current\n"
+                "working directory if you used the default) and re-authorize."
             ),
             llm_prompt=(
                 f"I'm using SimpleESI and token refresh failed with: {error}. "

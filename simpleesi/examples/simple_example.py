@@ -5,10 +5,17 @@ Simple example demonstrating how to use SimpleESI.
 Before running this example:
 1. Register an application at https://developers.eveonline.com/applications
 2. Set the callback URL to http://localhost:8000/callback
-3. Copy .env.example to .env and fill in your credentials
+3. Create a .env file in YOUR PROJECT ROOT (not in the simpleesi package).
+   You can either:
+   - Run: python -c "import simpleesi; simpleesi.generate_env_example()"
+   - Or manually create a .env file with:
+       EVE_CLIENT_ID=your_client_id_here
+       EVE_SECRET_KEY=your_secret_key_here
 
 SECURITY NOTE: Never commit your actual credentials to version control!
 Use a .env file (which should be in .gitignore) for local development.
+Never hardcode credentials directly in your source code - they can easily
+be committed to version control by accident.
 """
 
 import os
@@ -22,8 +29,8 @@ load_dotenv()
 
 
 def main():
-    # Load credentials from .env file
-    # Copy .env.example to .env and fill in your credentials:
+    # Load credentials from .env file in your project root.
+    # Create a .env file with:
     #   EVE_CLIENT_ID=your_client_id
     #   EVE_SECRET_KEY=your_secret_key
     #
@@ -38,8 +45,15 @@ def main():
         print("Please set EVE_CLIENT_ID and EVE_SECRET_KEY in your .env file")
         print()
         print("Quick setup:")
-        print("  1. Copy .env.example to .env")
-        print("  2. Edit .env with your credentials from developers.eveonline.com")
+        print("  Option 1: Run this command to generate a template:")
+        print('    python -c "import simpleesi; simpleesi.generate_env_example()"')
+        print("    Then copy .env.example to .env and fill in your credentials.")
+        print()
+        print("  Option 2: Create a .env file manually with:")
+        print("    EVE_CLIENT_ID=your_client_id_here")
+        print("    EVE_SECRET_KEY=your_secret_key_here")
+        print()
+        print("  Get your credentials from https://developers.eveonline.com/applications")
         return
 
     try:

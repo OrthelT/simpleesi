@@ -31,14 +31,17 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/simpleesi/simpleesi"
-Repository = "https://github.com/simpleesi/simpleesi"
-Issues = "https://github.com/simpleesi/simpleesi/issues"
+Homepage = "https://github.com/OrthelT/simpleesi"
+Repository = "https://github.com/OrthelT/simpleesi"
+Issues = "https://github.com/OrthelT/simpleesi/issues"
 
 [dependency-groups]
 dev = [
     "pytest>=7.0.0",
     "responses>=0.20.0",
+    "mypy>=1.0.0",
+    "ruff>=0.4.0",
+    "types-requests>=2.31.0",
 ]
 
 [tool.hatch.build.targets.sdist]
@@ -52,3 +55,17 @@ packages = ["simpleesi"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.mypy]
+python_version = "3.10"
+warn_unused_configs = true
+# Disabled warn_return_any because requests_oauthlib/oauthlib are untyped
+# and many returns come from those libraries
+warn_return_any = false
+
+[[tool.mypy.overrides]]
+module = [
+    "requests_oauthlib.*",
+    "oauthlib.*",
+]
+ignore_missing_imports = true

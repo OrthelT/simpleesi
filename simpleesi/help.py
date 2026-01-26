@@ -28,8 +28,10 @@ Setup:
 
     1. Register your app at https://developers.eveonline.com/applications
     2. Set callback URL to http://localhost:8000/callback
-    3. Copy your Client ID and Secret Key
-    4. Use environment variables (recommended):
+    3. Select the ESI scopes your application needs
+       Find and edit available scopes at: https://developers.eveonline.com/applications
+    4. Copy your Client ID and Secret Key
+    5. Use environment variables (recommended):
        export EVE_CLIENT_ID="your_client_id"
        export EVE_SECRET_KEY="your_secret_key"
 
@@ -46,8 +48,9 @@ Available Methods:
 Examples:
 
     import simpleesi
-    simpleesi.list_examples()    # See available examples
-    simpleesi.print_example()    # Print example code to console
+    simpleesi.list_examples()         # See available examples
+    simpleesi.print_example()         # Print example code to console
+    simpleesi.generate_env_example()  # Create .env.example template
 
 For detailed API docs:
 

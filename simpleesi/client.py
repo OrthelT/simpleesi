@@ -59,19 +59,9 @@ REQUEST_TIMEOUT = 30
 
 class SimpleESI:
     """
-    A simple, beginner-friendly client for EVE Online ESI OAuth2 authentication.
+    A beginner-friendly client for EVE Online ESI OAuth2 authentication.
 
-    This class handles the complete OAuth2 flow for EVE Online's ESI API:
-    - Initial authorization via browser-based login
-    - Token storage and retrieval
-    - Automatic token refresh when expired
-    - Making authenticated API requests
-
-    Attributes:
-        client_id: Your EVE application's client ID from developers.eveonline.com.
-        callback: The callback URL registered with your EVE application.
-        scopes: The ESI scopes your application requires.
-        token_file: Path to store the OAuth token (default: token.json).
+    Handles OAuth2 authorization, token storage/refresh, and authenticated API requests.
 
     Example:
         >>> esi = SimpleESI(
@@ -81,15 +71,12 @@ class SimpleESI:
         ...     scopes="esi-wallet.read_character_wallet.v1"
         ... )
         >>> token = esi.get_token()
-        >>> print(f"Access token: {token['access_token'][:20]}...")
+        >>> response = esi.get(f"/characters/{esi.get_character_id()}/wallet/")
 
     Security Note:
-        - Never hardcode your secret_key in source code
-        - Use environment variables or a secure secrets manager
-        - Never commit tokens or credentials to version control
+        Never hardcode credentials in source code. Use environment variables.
 
-    For more help:
-        Run ``python -m simpleesi`` or ``import simpleesi; simpleesi.print_example()``
+    For help: Run ``python -m simpleesi`` or ``simpleesi.print_example()``
     """
 
     def __init__(
@@ -104,30 +91,17 @@ class SimpleESI:
         Initialize a SimpleESI client.
 
         Args:
-            client_id: Your EVE application's client ID.
-                Get this from https://developers.eveonline.com/applications
+            client_id: Your EVE application's client ID from
+                https://developers.eveonline.com/applications
             secret_key: Your EVE application's secret key.
-                Keep this secure and never commit to version control.
-            callback: The callback URL for OAuth redirects.
-                Must match exactly what's registered in your EVE application.
-                For local development, use: http://localhost:8000/callback
-            scopes: The ESI scopes your application needs. Can be:
-                - A single scope string: "esi-wallet.read_character_wallet.v1"
-                - A list of scopes: ["esi-wallet.read_character_wallet.v1", "esi-location.read_location.v1"]
-                Find available scopes at: https://developers.eveonline.com/applications
-            token_file: Path to store the OAuth token. Defaults to "token.json"
-                in the current directory.
+            callback: The OAuth callback URL (must match your EVE application).
+                For local development: http://localhost:8000/callback
+            scopes: ESI scope(s) as a string or list of strings.
+                Find and edit scopes at: https://developers.eveonline.com/applications
+            token_file: Path to store the OAuth token. Defaults to "token.json".
 
         Raises:
             ConfigurationError: If required parameters are missing or invalid.
-
-        Example:
-            >>> esi = SimpleESI(
-            ...     client_id="your_client_id",
-            ...     secret_key="your_secret_key",
-            ...     callback="http://localhost:8000/callback",
-            ...     scopes=["esi-wallet.read_character_wallet.v1"]
-            ... )
         """
         # Validate and store configuration
         self._client_id = self._validate_client_id(client_id)
@@ -156,7 +130,10 @@ class SimpleESI:
                     "What format should the EVE Online client_id be in?"
                 )
             )
-        return client_id.strip()
+        stripped = client_id.strip()
+        if not stripped:
+            raise ConfigurationError.missing_client_id()
+        return stripped
 
     def _validate_secret_key(self, secret_key: Any) -> str:
         """Validate the secret_key parameter."""
@@ -170,7 +147,10 @@ class SimpleESI:
                     "What format should the EVE Online secret_key be in?"
                 )
             )
-        return secret_key.strip()
+        stripped = secret_key.strip()
+        if not stripped:
+            raise ConfigurationError.missing_secret_key()
+        return stripped
 
     def _validate_callback(self, callback: Any) -> str:
         """Validate the callback URL parameter."""
@@ -241,6 +221,14 @@ class SimpleESI:
         For localhost callbacks, we allow insecure transport (HTTP) since
         setting up HTTPS for local development adds significant complexity.
         For non-localhost URLs, HTTPS is required.
+
+        Warning:
+            For localhost callbacks, this method sets the environment variable
+            ``OAUTHLIB_INSECURE_TRANSPORT=1`` globally, which affects ALL OAuth
+            sessions in the process. This is intentional to simplify development,
+            but you should **never use localhost callbacks in production**.
+
+            For production deployments, always use HTTPS callback URLs.
 
         Security note:
             This is a reasonable trade-off for development simplicity.
@@ -347,6 +335,10 @@ class SimpleESI:
                 token = json.load(f)
                 logger.debug("Token loaded from file")
                 return token
+        except FileNotFoundError:
+            # Handle race condition: file was deleted between exists() check and open()
+            logger.debug(f"Token file {self._token_file} was deleted before reading")
+            return None
         except json.JSONDecodeError as e:
             raise TokenStorageError.parse_failed(str(self._token_file), str(e))
         except PermissionError as e:
@@ -355,7 +347,25 @@ class SimpleESI:
             raise TokenStorageError.read_failed(str(self._token_file), str(e))
 
     def _save_token(self, token: dict) -> None:
-        """Save the OAuth token to storage."""
+        """
+        Save the OAuth token to storage.
+
+        Security Note:
+            By default, token.json is saved with standard file permissions to support
+            automated workflows (e.g., cron jobs running under different users).
+            Tokens should only be saved to secure environments.
+
+            If you're on a shared computer and want restrictive permissions, add this
+            after creating your SimpleESI instance::
+
+                import os
+                import stat
+                # After esi.get_token() saves the file:
+                try:
+                    os.chmod(esi.token_file, stat.S_IRUSR | stat.S_IWUSR)  # 0o600
+                except OSError:
+                    pass  # May fail on some filesystems (e.g., Windows, network drives)
+        """
         try:
             with open(self._token_file, "w") as f:
                 json.dump(token, f, indent=2)
@@ -373,10 +383,11 @@ class SimpleESI:
                 TOKEN_URL,
                 client_id=self._client_id,
                 client_secret=self._secret_key,
+                timeout=REQUEST_TIMEOUT,
             )
             return new_token
         except OAuth2Error as e:
-            raise AuthenticationError.token_refresh_failed(str(e))
+            raise AuthenticationError.token_refresh_failed(str(e), str(self._token_file))
         except requests.exceptions.ConnectionError as e:
             raise NetworkError.connection_failed(TOKEN_URL, str(e))
         except requests.exceptions.Timeout:
@@ -440,6 +451,7 @@ class SimpleESI:
                 TOKEN_URL,
                 authorization_response=redirect_url,
                 client_secret=self._secret_key,
+                timeout=REQUEST_TIMEOUT,
             )
             logger.info("Authorization successful")
             return token
@@ -575,7 +587,14 @@ class SimpleESI:
         or when the user logs out.
 
         Returns:
-            True if a token was deleted, False if no token existed.
+            True if a token was deleted, False otherwise.
+
+        Note:
+            Returns False in two cases:
+            - No token file existed
+            - Token file exists but deletion failed (e.g., permission error)
+
+            Check the logs at DEBUG level for details on deletion failures.
 
         Example:
             >>> esi.delete_token()
@@ -662,8 +681,8 @@ class SimpleESI:
                 return int(sub.split(":")[-1])
 
             return None
-        except Exception:
-            logger.debug("Failed to extract character ID from token")
+        except Exception as e:
+            logger.debug("Failed to extract character ID from token: %s", e, exc_info=True)
             return None
 
     @property
