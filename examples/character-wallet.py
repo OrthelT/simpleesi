@@ -1,8 +1,11 @@
+import os
 import requests
-
 from simpleesi import get_token
+from dotenv import load_dotenv
 
-character_id = 2116257395
+load_dotenv()
+
+character_id = os.getenv("character_id")
 
 
 def get_character_wallet_balance(character_id: int, access_token: str) -> float:
@@ -11,7 +14,7 @@ def get_character_wallet_balance(character_id: int, access_token: str) -> float:
 
     ESI endpoint returns a JSON number (the balance), not an object like {"balance": ...}.
     """
-    url = f"https://esi.evetech.net/latest/characters/{character_id}/wallet/"
+    url = f"https://esi.evetech.net/characters/{character_id}/wallet/"
     headers = {
         "Accept": "application/json",
         "Authorization": f"Bearer {access_token}",
