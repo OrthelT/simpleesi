@@ -9,7 +9,7 @@ A beginner-friendly EVE Online ESI OAuth2 client for Python. This library handle
 - **Helpful error messages**: Clear explanations with LLM-friendly prompts for troubleshooting
 - **Secure by default**: HTTPS required for non-localhost callbacks
 - **Type hints**: Full type annotations for IDE support
-- **Well documented**: Comprehensive docstrings and examples
+- **Built-in help**: Examples and documentation included in the package
 
 ## Installation
 
@@ -31,6 +31,36 @@ pip install simpleesi
 git clone https://github.com/simpleesi/simpleesi.git
 cd simpleesi
 uv sync  # or: pip install -e .
+```
+
+## Getting Help
+
+SimpleESI includes built-in help and examples. No need to search online!
+
+### Command Line
+
+```bash
+# Show quick start guide and available methods
+python -m simpleesi
+```
+
+### In Python
+
+```python
+import simpleesi
+
+# List available examples
+simpleesi.list_examples()        # ['simple_example.py']
+
+# Print example code to console
+simpleesi.print_example()
+
+# Get example as string (useful for saving to a file)
+code = simpleesi.get_example()
+
+# View detailed API documentation
+from simpleesi import SimpleESI
+help(SimpleESI)
 ```
 
 ## Quick Start

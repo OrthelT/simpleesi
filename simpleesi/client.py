@@ -87,6 +87,9 @@ class SimpleESI:
         - Never hardcode your secret_key in source code
         - Use environment variables or a secure secrets manager
         - Never commit tokens or credentials to version control
+
+    For more help:
+        Run ``python -m simpleesi`` or ``import simpleesi; simpleesi.print_example()``
     """
 
     def __init__(

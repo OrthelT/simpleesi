@@ -32,9 +32,27 @@ Getting Your Credentials:
 For more information, see:
     - GitHub: https://github.com/simpleesi/simpleesi
     - EVE Developers: https://developers.eveonline.com
+
+For more help:
+    Quick start guide from the command line::
+
+        python -m simpleesi
+
+    To view and use bundled examples::
+
+        import simpleesi
+        simpleesi.list_examples()    # See available examples
+        simpleesi.print_example()    # Print example code to console
+
+    For detailed API documentation::
+
+        from simpleesi import SimpleESI
+        help(SimpleESI)
 """
 
 __version__ = "0.1.0"
+
+from importlib.resources import files as _files
 
 from .client import SimpleESI
 from .exceptions import (
@@ -46,6 +64,58 @@ from .exceptions import (
     UserCancelledError,
 )
 
+
+def list_examples() -> list[str]:
+    """
+    List available example files.
+
+    Returns:
+        List of example filenames.
+
+    Example:
+        >>> import simpleesi
+        >>> simpleesi.list_examples()
+        ['simple_example.py']
+    """
+    examples_dir = _files("simpleesi.examples")
+    return [
+        f.name for f in examples_dir.iterdir()
+        if f.name.endswith(".py") and f.name != "__init__.py"
+    ]
+
+
+def get_example(name: str = "simple_example.py") -> str:
+    """
+    Get the contents of an example file.
+
+    Args:
+        name: Example filename. Defaults to "simple_example.py".
+
+    Returns:
+        The example source code as a string.
+
+    Example:
+        >>> import simpleesi
+        >>> code = simpleesi.get_example()
+        >>> print(code)
+    """
+    return _files("simpleesi.examples").joinpath(name).read_text()
+
+
+def print_example(name: str = "simple_example.py") -> None:
+    """
+    Print an example to the console.
+
+    Args:
+        name: Example filename. Defaults to "simple_example.py".
+
+    Example:
+        >>> import simpleesi
+        >>> simpleesi.print_example()
+    """
+    print(get_example(name))
+
+
 __all__ = [
     "SimpleESI",
     "SimpleESIError",
@@ -54,4 +124,7 @@ __all__ = [
     "NetworkError",
     "TokenStorageError",
     "UserCancelledError",
+    "list_examples",
+    "get_example",
+    "print_example",
 ]

@@ -5,41 +5,41 @@ Simple example demonstrating how to use SimpleESI.
 Before running this example:
 1. Register an application at https://developers.eveonline.com/applications
 2. Set the callback URL to http://localhost:8000/callback
-3. Replace the placeholder values below with your actual credentials
+3. Copy .env.example to .env and fill in your credentials
 
 SECURITY NOTE: Never commit your actual credentials to version control!
-Use environment variables in production.
+Use a .env file (which should be in .gitignore) for local development.
 """
 
 import os
 
+from dotenv import load_dotenv
+
 from simpleesi import SimpleESI, SimpleESIError
+
+# Load environment variables from .env file
+load_dotenv()
 
 
 def main():
-    # Option 1: Direct credentials (for quick testing only!)
-    # esi = SimpleESI(
-    #     client_id="your_client_id_here",
-    #     secret_key="your_secret_key_here",
-    #     callback="http://localhost:8000/callback",
-    #     scopes=["esi-wallet.read_character_wallet.v1"]
-    # )
-
-    # Option 2: Using environment variables (recommended!)
-    # Set these in your shell:
-    #   export EVE_CLIENT_ID="your_client_id"
-    #   export EVE_SECRET_KEY="your_secret_key"
+    # Load credentials from .env file
+    # Copy .env.example to .env and fill in your credentials:
+    #   EVE_CLIENT_ID=your_client_id
+    #   EVE_SECRET_KEY=your_secret_key
+    #
+    # NOTE: While SimpleESI accepts credentials directly as arguments,
+    # we strongly recommend using environment variables instead.
+    # Hardcoded credentials can easily be committed to version control
+    # by accident, exposing your application secrets.
     client_id = os.environ.get("EVE_CLIENT_ID")
     secret_key = os.environ.get("EVE_SECRET_KEY")
 
     if not client_id or not secret_key:
-        print("Please set EVE_CLIENT_ID and EVE_SECRET_KEY environment variables")
+        print("Please set EVE_CLIENT_ID and EVE_SECRET_KEY in your .env file")
         print()
-        print("Example:")
-        print('  export EVE_CLIENT_ID="your_client_id"')
-        print('  export EVE_SECRET_KEY="your_secret_key"')
-        print()
-        print("Or edit this file to use Option 1 with your credentials.")
+        print("Quick setup:")
+        print("  1. Copy .env.example to .env")
+        print("  2. Edit .env with your credentials from developers.eveonline.com")
         return
 
     try:
